@@ -1,0 +1,39 @@
+name: Publish Plus Habit release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "release/**"
+      - ".github/workflows/release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Decode APK and verify checksum
+        run: |
+          VERSION="$(tr -d '[:space:]' < release/version.txt)"
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+          base64 -d release/Plus-Habit-Public.apk.b64 > Plus-Habit-Public.apk
+          EXPECTED="$(tr -d '[:space:]' < release/sha256.txt)"
+          ACTUAL="$(sha256sum Plus-Habit-Public.apk | awk '{print $1}')"
+          test "$EXPECTED" = "$ACTUAL"
+
+      - name: Create or update GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          NOTES="Plus Habit $VERSION - Auto update added. Daily fresh habits, search, mood and attendance. Creator and Developer: Baranitharan G"
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release upload "$VERSION" Plus-Habit-Public.apk --clobber
+            gh release edit "$VERSION" --title "Plus Habit $VERSION" --notes "$NOTES" --latest
+          else
+            gh release create "$VERSION" Plus-Habit-Public.apk --title "Plus Habit $VERSION" --notes "$NOTES" --target $GITHUB_SHA --latest
+          fi
